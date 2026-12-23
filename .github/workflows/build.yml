@@ -35,7 +35,8 @@ jobs:
         with:
           yaml-file: ${{ matrix.kit }}/${{ matrix.kit }}.yaml
           complete-manifest: true
-          release-summary: ${{ matrix.kit == 'viharjelzo' && 'ESPSTORE Viharjelző – 1.2.0: a frissítések mostantól a GitHub Pages-ről jönnek' || '' }}
+          # Idézőjelben: a szövegben lévő „: ” egyébként YAML-hiba
+          release-summary: "${{ matrix.kit == 'viharjelzo' && 'ESPSTORE Viharjelző – 1.2.0: a frissítések mostantól a GitHub Pages-ről jönnek' || '' }}"
 
       - name: Kimenet összerakása és ellenőrzése
         run: |
