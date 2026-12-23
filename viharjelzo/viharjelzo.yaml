@@ -21,7 +21,7 @@ esphome:
   name_add_mac_suffix: true
   project:
     name: espstore.viharjelzo
-    version: "1.2.0"
+    version: "1.2.1"
 
 esp32:
   board: esp32dev
