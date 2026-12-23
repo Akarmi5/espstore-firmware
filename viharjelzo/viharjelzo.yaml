@@ -1,0 +1,253 @@
+# ESPSTORE Viharjelző – gyári firmware a böngészős telepítéshez (espstore.hu, Viharjelző csomag)
+# A 3. füzet („Kinti időjárás-állomás és viharjelző”) bekötésére készült, ESP32 DevKit (30 tűs) lapra:
+#   I2C: SDA = GPIO21, SCL = GPIO22  → GY-BMP280 (0x76) és 0,96" OLED (0x3C), mindkettő 3,3 V-ról!
+#   AM2302 / DHT22 adat: GPIO16 (3,3 V-ról táplálva)
+#   Hangjelző (nem része a csomagnak, opcionális): GPIO18 · Állapot-LED: GPIO2 (a lapon lévő kék LED)
+# Wi-Fi-jelszó NINCS benne: a telepítés végén a böngésző (Improv) vagy a saját hozzáférési pont kéri be.
+# Forrás: github.com/Akarmi5/espstore-firmware – a GitHub Actions fordítja, és a GitHub Pages-re teszi:
+#   https://akarmi5.github.io/espstore-firmware/viharjelzo/manifest.json
+
+substitutions:
+  name: espstore-viharjelzo
+  friendly_name: "ESPSTORE Viharjelző"
+  # A telepítési hely tengerszint feletti magassága (m): ebből számoljuk a tengerszintre átszámított nyomást.
+  # Nyírábrány–Debrecen környékén ~120 m; HA-ból a „Magasság” mezőben átírható.
+  magassag: "120"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  # Több darab ugyanazzal a firmware-rel: a név végére a MAC utolsó 3 bájtja kerül
+  name_add_mac_suffix: true
+  project:
+    name: espstore.viharjelzo
+    version: "1.2.0"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+# Home Assistant-kapcsolat. Titkosítási kulcs nincs beleégetve (ugyanaz lenne minden vevőnél);
+# az ESPHome Builderben átvéve (adopt) saját kulcsot kap.
+api:
+
+ota:
+  - platform: esphome
+  # A HA-ból indítható frissítés ezen keresztül tölti le az új firmware-t az espstore.hu-ról
+  - platform: http_request
+
+http_request:
+  verify_ssl: true
+
+# Frissítés-értesítés: 6 óránként megnézi a manifestünket, és ha újabb verzió van, a HA-ban
+# „Frissítés elérhető” jelenik meg. Telepíteni csak a vevő tudja, kézzel (automatikus frissítés nincs).
+# FONTOS: a meglévő entitások nevét frissítéskor ne változtasd, mert a vevők automatizmusai eltörnek!
+update:
+  - platform: http_request
+    id: firmware_frissites
+    name: "Firmware"
+    source: https://akarmi5.github.io/espstore-firmware/viharjelzo/manifest.json
+    update_interval: 6h
+
+wifi:
+  # Nincs előre megadott hálózat: első indításkor Improv (USB) vagy ez a hozzáférési pont
+  ap:
+    ssid: "ESPSTORE Viharjelzo"
+  # Az induláskori frissítés-ellenőrzés még a Wi-Fi előtt fut (és kihagyja), ezért csatlakozás után
+  # fél perccel még egyszer megnézzük, van-e új verzió
+  on_connect:
+    - delay: 30s
+    - component.update: firmware_frissites
+
+captive_portal:
+
+# A böngészős telepítő ezen keresztül kéri be a Wi-Fi-t
+improv_serial:
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+
+globals:
+  # Az elmúlt 3 óra tengerszintre átszámított nyomása, 5 percenként egy érték (37 db = 3 óra)
+  - id: nyomas_tortenet
+    type: std::vector<float>
+  - id: utolso_riasztas
+    type: int
+    initial_value: "0"
+
+number:
+  - platform: template
+    id: magassag_m
+    name: "Magasság"
+    icon: mdi:image-filter-hdr
+    unit_of_measurement: m
+    min_value: 0
+    max_value: 2000
+    step: 1
+    optimistic: true
+    restore_value: true
+    initial_value: ${magassag}
+    entity_category: config
+
+sensor:
+  - platform: bmp280_i2c
+    address: 0x76
+    update_interval: 60s
+    temperature:
+      id: bmp_hom
+      name: "BMP280 hőmérséklet"
+      entity_category: diagnostic
+    pressure:
+      id: nyomas_helyi
+      name: "Légnyomás (helyi)"
+
+  - platform: dht
+    model: AM2302
+    pin: GPIO16
+    update_interval: 60s
+    temperature:
+      id: kinti_hom
+      name: "Kinti hőmérséklet"
+    humidity:
+      id: kinti_para
+      name: "Kinti páratartalom"
+
+  - platform: template
+    id: nyomas_tenger
+    name: "Légnyomás (tengerszint)"
+    unit_of_measurement: hPa
+    device_class: pressure
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: 60s
+    lambda: |-
+      float p = id(nyomas_helyi).state;
+      if (isnan(p)) return NAN;
+      // Barometrikus formula: a helyi nyomás átszámítása tengerszintre
+      return p / powf(1.0f - id(magassag_m).state / 44330.0f, 5.255f);
+
+  - platform: template
+    id: nyomas_trend
+    name: "Nyomásváltozás (3 óra)"
+    unit_of_measurement: hPa
+    icon: mdi:trending-down
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+
+  - platform: wifi_signal
+    name: "Wi-Fi jelerősség"
+    update_interval: 120s
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: template
+    id: tendencia
+    name: "Időjárás-tendencia"
+    icon: mdi:weather-lightning-rainy
+
+interval:
+  # 5 percenként eltároljuk a nyomást, és kiszámoljuk a 3 órás változást
+  - interval: 5min
+    then:
+      - lambda: |-
+          float p = id(nyomas_tenger).state;
+          if (isnan(p)) return;
+          auto &t = id(nyomas_tortenet);
+          t.push_back(p);
+          if (t.size() > 37) t.erase(t.begin());
+          if (t.size() < 37) {
+            id(tendencia).publish_state("Gyűjtöm az adatot (3 óra)");
+            return;
+          }
+          float valtozas = t.back() - t.front();
+          id(nyomas_trend).publish_state(valtozas);
+          // Határok a 3. füzet szerint (hPa / 3 óra)
+          std::string szoveg;
+          int szint;
+          if (valtozas <= -6.0f)      { szoveg = "VIHAR!";          szint = 3; }
+          else if (valtozas <= -3.6f) { szoveg = "Gyorsan romlik";  szint = 2; }
+          else if (valtozas <= -1.6f) { szoveg = "Romlik";          szint = 1; }
+          else if (valtozas >= 1.6f)  { szoveg = "Javul";           szint = 0; }
+          else                        { szoveg = "Stabil";          szint = 0; }
+          id(tendencia).publish_state(szoveg);
+          if (szint >= 2) id(allapot_led).turn_on(); else id(allapot_led).turn_off();
+          // Sípolás csak akkor, ha most lett vihar (nem 5 percenként újra)
+          if (szint == 3 && id(utolso_riasztas) < 3) id(riasztas_sipolas).execute();
+          id(utolso_riasztas) = szint;
+
+output:
+  - platform: gpio
+    pin: GPIO18
+    id: hangjelzo_ki
+
+switch:
+  - platform: output
+    output: hangjelzo_ki
+    id: hangjelzo
+    name: "Hangjelző"
+    icon: mdi:bullhorn
+  - platform: gpio
+    pin: GPIO2
+    id: allapot_led
+    name: "Állapot-LED"
+    entity_category: config
+
+script:
+  - id: riasztas_sipolas
+    mode: single
+    then:
+      - repeat:
+          count: 3
+          then:
+            - switch.turn_on: hangjelzo
+            - delay: 300ms
+            - switch.turn_off: hangjelzo
+            - delay: 300ms
+
+button:
+  - platform: template
+    name: "Riasztás próba"
+    icon: mdi:alarm-light
+    on_press:
+      - script.execute: riasztas_sipolas
+  - platform: restart
+    name: "Újraindítás"
+    entity_category: config
+
+font:
+  - file: "gfonts://Roboto"
+    id: f_kicsi
+    size: 11
+    glyphsets:
+      - GF_Latin_Core
+  - file: "gfonts://Roboto"
+    id: f_nagy
+    size: 22
+    glyphsets:
+      - GF_Latin_Core
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 128x64"
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      // Felül nagyban a kinti hőmérséklet, alatta pára, nyomás és a tendencia
+      if (isnan(id(kinti_hom).state)) {
+        it.print(0, 0, id(f_kicsi), "DHT22: nincs adat");
+      } else {
+        it.printf(0, 0, id(f_nagy), "%.1f°C", id(kinti_hom).state);
+      }
+      if (!isnan(id(kinti_para).state))
+        it.printf(127, 6, id(f_kicsi), TextAlign::TOP_RIGHT, "%.0f%%", id(kinti_para).state);
+      if (!isnan(id(nyomas_tenger).state))
+        it.printf(0, 28, id(f_kicsi), "%.1f hPa", id(nyomas_tenger).state);
+      if (!isnan(id(nyomas_trend).state))
+        it.printf(127, 28, id(f_kicsi), TextAlign::TOP_RIGHT, "%+.1f/3h", id(nyomas_trend).state);
+      it.print(0, 46, id(f_kicsi), id(tendencia).state.c_str());

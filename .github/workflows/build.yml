@@ -1,0 +1,88 @@
+# ESPSTORE kitek gyári firmware-je: ESPHome-fordítás és kiadás a GitHub Pages-re.
+# Eredmény: https://akarmi5.github.io/espstore-firmware/<kit>/manifest.json
+#  - ezt használja az espstore.hu csomagoldalának „Telepítés a lapra” gombja (ESP Web Tools),
+#  - és a lapokon futó frissítés-értesítés (update: platform http_request) is ezt figyeli.
+# Miért nem az espstore.hu-ról: a Cloudflare + tárhely tömörítve, Content-Length nélkül adta a manifestet,
+# amit az ESPHome nem tud fogadni („Failed to allocate 0 bytes for manifest”), és a .bin-t is gyorsítótárazta.
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        kit: [viharjelzo]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ESPHome fordítás
+        id: build
+        uses: esphome/build-action@v7.0.0
+        with:
+          yaml-file: ${{ matrix.kit }}/${{ matrix.kit }}.yaml
+          complete-manifest: true
+          release-summary: ${{ matrix.kit == 'viharjelzo' && 'ESPSTORE Viharjelző – 1.2.0: a frissítések mostantól a GitHub Pages-ről jönnek' || '' }}
+
+      - name: Kimenet összerakása és ellenőrzése
+        run: |
+          set -e
+          ki="ki/${{ matrix.kit }}"
+          mkdir -p "$ki"
+          cp -r "${{ steps.build.outputs.name }}"/* "$ki/"
+          m="$ki/manifest.json"
+          # A frissítés-entitás az ota.path és ota.md5 mezőket várja
+          jq -e '.builds[0].ota.path and .builds[0].ota.md5' "$m" > /dev/null || { echo "HIBA: nincs OTA-rész"; exit 1; }
+          test -f "$ki/$(jq -r '.builds[0].ota.path' "$m")" || { echo "HIBA: nincs OTA .bin"; exit 1; }
+          # Szép név a telepítő menüjében, és a teljes törlés választható legyen (szűz lapnál felesleges)
+          name="${{ matrix.kit == 'viharjelzo' && 'ESPSTORE Viharjelző' || matrix.kit }}"
+          jq --arg n "$name" '.name = $n | .new_install_prompt_erase = true' "$m" > ki/m.json && mv ki/m.json "$m"
+          # Verzió a .bin címében: minden kiadás új URL, régi gyorsítótárazott példány nem jöhet vissza
+          jq '.version as $v | .builds |= map(.parts |= map(.path += "?v=" + $v) | .ota.path += "?v=" + $v)' "$m" > ki/m.json && mv ki/m.json "$m"
+          ls -la "$ki"
+          cat "$m"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kit-${{ matrix.kit }}
+          path: ki/
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kitek összegyűjtése
+        uses: actions/download-artifact@v4
+        with:
+          pattern: kit-*
+          merge-multiple: true
+          path: site/
+
+      - name: Nyitóoldal
+        run: cp index.html site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+      - name: Kiadás a GitHub Pages-re
+        id: deployment
+        uses: actions/deploy-pages@v4
