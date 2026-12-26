@@ -1,6 +1,6 @@
 # espstore-firmware
 
-Az [ESPSTORE](https://espstore.hu) kitjeinek gyári ESPHome firmware-je. Telepítés böngészőből a csomag oldalán
+Az [ESPSTORE](https://espstore.hu) kitjeihez készült nyílt forrású ESPHome-mintafirmware (ingyenes, a füzetek kódjára épül). Telepítés böngészőből a csomag oldalán
 („Telepítés a lapra” gomb, Chrome vagy Edge), utána a Home Assistant magától megtalálja az eszközt.
 
 Minden kit a bolt mind a négy lapjára elkészül (ahol a hardver engedi), egy közös manifestben: a telepítő, az espstore.hu
