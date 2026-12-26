@@ -122,36 +122,6 @@ button:
     name: "Újraindítás"
     entity_category: config
 
-# ---------- LED-szalag (WS2812B) – a platform és a láb a lapfüggő fájlban ----------
-light:
-  - id: pultfeny_led
-    name: "Pultfény"
-    num_leds: ${led_szam}
-    restore_mode: ALWAYS_OFF
-    default_transition_length: 0.5s
-    # NEM áramkorlát, csak szoftveres skálázás – figyeld a step-down melegedését!
-    color_correct: [65%, 65%, 65%]
-    effects:
-      - addressable_lambda:
-          name: "Középről kifelé"
-          update_interval: 20ms
-          lambda: |-
-            // a fény a szalag közepéről nyílik ki a két vége felé
-            static int lepes = 0;
-            if (initial_run) {
-              lepes = 0;
-              it.all() = Color::BLACK;
-            }
-            const int n = it.size();
-            const int kozep = n / 2;
-            if (lepes <= kozep) {
-              if (kozep - lepes >= 0) it[kozep - lepes] = current_color;
-              if (kozep + lepes < n) it[kozep + lepes] = current_color;
-              lepes++;
-            }
-      - addressable_color_wipe:
-          name: "Balról jobbra"
-      - addressable_scan:
-          name: "Futófény"
-      - addressable_rainbow:
-          name: "Szivárvány"
+# ---------- LED-szalag (WS2812B) ----------
+# A light: a lapfüggő fájlban van (az ESP32-család RMT-vel, az ESP8266 UART-tal hajtja), az effektek közösek:
+# effects: !include effektek.yaml
