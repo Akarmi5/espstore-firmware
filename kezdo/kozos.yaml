@@ -1,0 +1,90 @@
+# ESPSTORE Kezdőcsomag – bemutató firmware, közös rész
+# Elsőre megmutatja, hogy a csomag fő moduljai élnek: AHT20+BMP280 (kombó panel), GY-30 BH1750 fényérzékelő,
+# DS18B20 vízálló hőmérő és 0,96" OLED. Minden érték megjelenik a Home Assistantban és a kijelzőn is.
+# Ami nincs bekötve, az a kijelzőn „–”, a lap attól még működik. Utána a füzetekből a saját kódod jön rá.
+# A lapfüggő fájl adja meg: sda, scl, onewire_lab.
+# Forrás: github.com/Akarmi5/espstore-firmware · https://akarmi5.github.io/espstore-firmware/kezdo/manifest.json
+
+substitutions:
+  name: espstore-kezdo
+  friendly_name: "ESPSTORE Kezdőcsomag"
+  kit: kezdo
+  verzio: "1.0.0"
+  ap_ssid: "ESPSTORE Kezdo"
+
+packages:
+  alap: !include ../kozos/alap.yaml
+
+logger:
+
+i2c:
+  sda: ${sda}
+  scl: ${scl}
+  scan: true
+
+# A DS18B20 adatlába és a 3V3 közé 4,7 kΩ felhúzó ellenállás kell (a csupasz szondán nincs)
+one_wire:
+  - platform: gpio
+    pin: ${onewire_lab}
+
+sensor:
+  # AHT20 + BMP280 kombó panel: AHT20 a 0x38-on, BMP280 a 0x77-en (ha a napló 0x76-ot mutat, a panel más)
+  - platform: aht10
+    variant: AHT20
+    update_interval: 30s
+    temperature:
+      id: aht_hom
+      name: "Hőmérséklet (AHT20)"
+    humidity:
+      id: aht_para
+      name: "Páratartalom (AHT20)"
+  - platform: bmp280_i2c
+    address: 0x77
+    update_interval: 30s
+    temperature:
+      name: "Hőmérséklet (BMP280)"
+      entity_category: diagnostic
+    pressure:
+      id: bmp_nyomas
+      name: "Légnyomás"
+  - platform: bh1750
+    address: 0x23
+    update_interval: 10s
+    id: fenyero
+    name: "Fényerő"
+  - platform: dallas_temp
+    update_interval: 30s
+    id: ds_hom
+    name: "Hőmérséklet (DS18B20)"
+  - platform: wifi_signal
+    name: "Wi-Fi jelerősség"
+    update_interval: 120s
+    entity_category: diagnostic
+
+button:
+  - platform: restart
+    name: "Újraindítás"
+    entity_category: config
+
+font:
+  - file: "gfonts://Roboto"
+    id: f_kicsi
+    size: 12
+    glyphsets:
+      - GF_Latin_Core
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 128x64"
+    address: 0x3C
+    update_interval: 2s
+    lambda: |-
+      // Négy sor: AHT20, BMP280, BH1750, DS18B20 – ami nem válaszol, ott „–” áll
+      if (isnan(id(aht_hom).state)) it.print(0, 0, id(f_kicsi), "AHT20: –");
+      else it.printf(0, 0, id(f_kicsi), "AHT20: %.1f°C %.0f%%", id(aht_hom).state, id(aht_para).state);
+      if (isnan(id(bmp_nyomas).state)) it.print(0, 16, id(f_kicsi), "BMP280: –");
+      else it.printf(0, 16, id(f_kicsi), "BMP280: %.0f hPa", id(bmp_nyomas).state);
+      if (isnan(id(fenyero).state)) it.print(0, 32, id(f_kicsi), "BH1750: –");
+      else it.printf(0, 32, id(f_kicsi), "BH1750: %.0f lx", id(fenyero).state);
+      if (isnan(id(ds_hom).state)) it.print(0, 48, id(f_kicsi), "DS18B20: –");
+      else it.printf(0, 48, id(f_kicsi), "DS18B20: %.1f°C", id(ds_hom).state);

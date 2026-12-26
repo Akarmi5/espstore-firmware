@@ -1,0 +1,27 @@
+# ESPSTORE Viharjelző – ESP32 DevKit (ESP-WROOM-32, 30 tűs, NA709)
+#   BMP280 + OLED: SDA = GPIO21, SCL = GPIO22 · AM2302 adat: GPIO16 · hangjelző: GPIO18
+#   Állapot-LED: GPIO2 (a lapon lévő kék LED)
+substitutions:
+  ssl: "true"
+  sda: GPIO21
+  scl: GPIO22
+  dht_lab: GPIO16
+  hang_lab: GPIO18
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+# A böngészős telepítő ezen keresztül kéri be a Wi-Fi-t
+improv_serial:
+
+switch:
+  - platform: gpio
+    pin: GPIO2
+    id: allapot_led
+    name: "Állapot-LED"
+    entity_category: config

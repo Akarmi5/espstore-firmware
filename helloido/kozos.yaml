@@ -1,0 +1,81 @@
+# ESPSTORE Helló Idő! – szobai klímaállomás, közös rész (a Helló Idő 1–3. rész szerint)
+# AHT20+BMP280 kombó panel (AHT20 0x38, BMP280 0x77) + 0,96" SSD1306 OLED (0x3C), egy I2C buszon.
+# A lapfüggő fájl adja meg: sda, scl.
+# Forrás: github.com/Akarmi5/espstore-firmware · https://akarmi5.github.io/espstore-firmware/helloido/manifest.json
+
+substitutions:
+  name: espstore-hello-ido
+  friendly_name: "ESPSTORE Helló Idő"
+  kit: helloido
+  verzio: "1.0.0"
+  ap_ssid: "ESPSTORE Hello Ido"
+
+packages:
+  alap: !include ../kozos/alap.yaml
+
+logger:
+
+i2c:
+  sda: ${sda}
+  scl: ${scl}
+  scan: true
+
+sensor:
+  - platform: aht10
+    variant: AHT20
+    update_interval: 60s
+    temperature:
+      id: szoba_hom
+      name: "Hőmérséklet"
+    humidity:
+      id: szoba_para
+      name: "Páratartalom"
+  # Ha az I2C-szkennelés 0x76-ot mutat, a panel más: a címet itt kell átírni
+  - platform: bmp280_i2c
+    address: 0x77
+    update_interval: 60s
+    temperature:
+      name: "BMP280 hőmérséklet"
+      entity_category: diagnostic
+    pressure:
+      id: szoba_nyomas
+      name: "Légnyomás"
+  - platform: wifi_signal
+    name: "Wi-Fi jelerősség"
+    update_interval: 120s
+    entity_category: diagnostic
+
+button:
+  - platform: restart
+    name: "Újraindítás"
+    entity_category: config
+
+font:
+  - file: "gfonts://Roboto"
+    id: f_kicsi
+    size: 12
+    glyphsets:
+      - GF_Latin_Core
+  - file: "gfonts://Roboto"
+    id: f_nagy
+    size: 24
+    glyphsets:
+      - GF_Latin_Core
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 128x64"
+    address: 0x3C
+    update_interval: 5s
+    lambda: |-
+      // Keret, fejléc, nagyban a hőmérséklet, alul pára és nyomás
+      it.rectangle(0, 0, 128, 64);
+      it.print(64, 2, id(f_kicsi), TextAlign::TOP_CENTER, "SZOBA KLÍMA");
+      it.line(0, 16, 127, 16);
+      if (isnan(id(szoba_hom).state)) it.print(64, 20, id(f_kicsi), TextAlign::TOP_CENTER, "AHT20: nincs adat");
+      else it.printf(64, 18, id(f_nagy), TextAlign::TOP_CENTER, "%.1f°C", id(szoba_hom).state);
+      it.line(0, 46, 127, 46);
+      if (!isnan(id(szoba_para).state))
+        it.printf(4, 48, id(f_kicsi), "P: %.0f%%", id(szoba_para).state);
+      if (!isnan(id(szoba_nyomas).state))
+        it.printf(124, 48, id(f_kicsi), TextAlign::TOP_RIGHT, "Ny: %.0f", id(szoba_nyomas).state);

@@ -1,0 +1,16 @@
+# ESPSTORE Helló Idő! – NodeMCU v3 ESP8266 (CH340, NA226)
+#   I2C: SDA = GPIO4 (D2), SCL = GPIO5 (D1)
+# Kerülendő lábak: D3/D4 (GPIO0/2, induláskor magasan), D8 (GPIO15, induláskor alacsonyan)
+substitutions:
+  # ESP8266-on a tanúsítvány-ellenőrzés nem támogatott
+  ssl: "false"
+  sda: GPIO4
+  scl: GPIO5
+
+packages:
+  kit: !include kozos.yaml
+
+esp8266:
+  board: nodemcuv2
+
+improv_serial:

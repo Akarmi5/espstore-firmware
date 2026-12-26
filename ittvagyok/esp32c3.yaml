@@ -1,0 +1,31 @@
+# ESPSTORE Hello Itt Vagyok! – ESP32-C3 SuperMini (AK012) – ez a csomag eredeti lapja (4. füzet)
+#   Radar TX → GPIO20, radar RX ← GPIO21 (UART0, a napló ezért az USB-n megy) · LED-szalag DIN: GPIO4
+# Kerülendő lábak: 2/8/9 (strapping), 18/19 (USB)
+substitutions:
+  ssl: "true"
+  radar_rx: GPIO20
+  radar_tx: GPIO21
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+# A napló az USB-n megy, így a GPIO20/21 (UART0) szabad a radarnak
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  output_power: 8.5dB     # C3 SuperMini: teljes adóteljesítménnyel a kis panel gyakran lecsatlakozik
+
+improv_serial:
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: pultfeny_led
+    pin: GPIO4
+    chipset: ws2812
+    rgb_order: GRB

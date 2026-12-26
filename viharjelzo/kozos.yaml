@@ -1,75 +1,29 @@
-# ESPSTORE Viharjelző – gyári firmware a böngészős telepítéshez (espstore.hu, Viharjelző csomag)
-# A 3. füzet („Kinti időjárás-állomás és viharjelző”) bekötésére készült, ESP32 DevKit (30 tűs) lapra:
-#   I2C: SDA = GPIO21, SCL = GPIO22  → GY-BMP280 (0x76) és 0,96" OLED (0x3C), mindkettő 3,3 V-ról!
-#   AM2302 / DHT22 adat: GPIO16 (3,3 V-ról táplálva)
-#   Hangjelző (nem része a csomagnak, opcionális): GPIO18 · Állapot-LED: GPIO2 (a lapon lévő kék LED)
-# Wi-Fi-jelszó NINCS benne: a telepítés végén a böngésző (Improv) vagy a saját hozzáférési pont kéri be.
+# ESPSTORE Viharjelző – közös rész (a lapfüggő fájlok húzzák be: esp32.yaml, esp32s3.yaml, esp32c3.yaml, esp8266.yaml)
+# A 3. füzet („Kinti időjárás-állomás és viharjelző”) szerint: GY-BMP280 (0x76) + 0,96" OLED (0x3C) I2C-n,
+# AM2302 / DHT22, opcionális hangjelző, állapot-LED. A lábakat a lapfüggő fájl adja meg (substitutions):
+#   sda, scl, dht_lab, hang_lab – az állapot-LED-et (id: allapot_led, switch) is ott kell létrehozni.
 # Forrás: github.com/Akarmi5/espstore-firmware – a GitHub Actions fordítja, és a GitHub Pages-re teszi:
 #   https://akarmi5.github.io/espstore-firmware/viharjelzo/manifest.json
 
 substitutions:
   name: espstore-viharjelzo
   friendly_name: "ESPSTORE Viharjelző"
+  kit: viharjelzo
+  # Az összes lapváltozat ugyanazt a verziót kapja (a manifestben egyeznie kell)
+  verzio: "1.3.0"
+  ap_ssid: "ESPSTORE Viharjelzo"
   # A telepítési hely tengerszint feletti magassága (m): ebből számoljuk a tengerszintre átszámított nyomást.
   # Nyírábrány–Debrecen környékén ~120 m; HA-ból a „Magasság” mezőben átírható.
   magassag: "120"
 
-esphome:
-  name: ${name}
-  friendly_name: ${friendly_name}
-  # Több darab ugyanazzal a firmware-rel: a név végére a MAC utolsó 3 bájtja kerül
-  name_add_mac_suffix: true
-  project:
-    name: espstore.viharjelzo
-    version: "1.2.1"
-
-esp32:
-  board: esp32dev
-  framework:
-    type: esp-idf
+packages:
+  alap: !include ../kozos/alap.yaml
 
 logger:
 
-# Home Assistant-kapcsolat. Titkosítási kulcs nincs beleégetve (ugyanaz lenne minden vevőnél);
-# az ESPHome Builderben átvéve (adopt) saját kulcsot kap.
-api:
-
-ota:
-  - platform: esphome
-  # A HA-ból indítható frissítés ezen keresztül tölti le az új firmware-t az espstore.hu-ról
-  - platform: http_request
-
-http_request:
-  verify_ssl: true
-
-# Frissítés-értesítés: 6 óránként megnézi a manifestünket, és ha újabb verzió van, a HA-ban
-# „Frissítés elérhető” jelenik meg. Telepíteni csak a vevő tudja, kézzel (automatikus frissítés nincs).
-# FONTOS: a meglévő entitások nevét frissítéskor ne változtasd, mert a vevők automatizmusai eltörnek!
-update:
-  - platform: http_request
-    id: firmware_frissites
-    name: "Firmware"
-    source: https://akarmi5.github.io/espstore-firmware/viharjelzo/manifest.json
-    update_interval: 6h
-
-wifi:
-  # Nincs előre megadott hálózat: első indításkor Improv (USB) vagy ez a hozzáférési pont
-  ap:
-    ssid: "ESPSTORE Viharjelzo"
-  # Az induláskori frissítés-ellenőrzés még a Wi-Fi előtt fut (és kihagyja), ezért csatlakozás után
-  # fél perccel még egyszer megnézzük, van-e új verzió
-  on_connect:
-    - delay: 30s
-    - component.update: firmware_frissites
-
-captive_portal:
-
-# A böngészős telepítő ezen keresztül kéri be a Wi-Fi-t
-improv_serial:
-
 i2c:
-  sda: GPIO21
-  scl: GPIO22
+  sda: ${sda}
+  scl: ${scl}
   scan: true
 
 globals:
@@ -108,7 +62,7 @@ sensor:
 
   - platform: dht
     model: AM2302
-    pin: GPIO16
+    pin: ${dht_lab}
     update_interval: 60s
     temperature:
       id: kinti_hom
@@ -183,7 +137,7 @@ interval:
 
 output:
   - platform: gpio
-    pin: GPIO18
+    pin: ${hang_lab}
     id: hangjelzo_ki
 
 switch:
@@ -192,11 +146,6 @@ switch:
     id: hangjelzo
     name: "Hangjelző"
     icon: mdi:bullhorn
-  - platform: gpio
-    pin: GPIO2
-    id: allapot_led
-    name: "Állapot-LED"
-    entity_category: config
 
 script:
   - id: riasztas_sipolas

@@ -1,0 +1,52 @@
+# ESPSTORE Viharjelző – ESP32-S3 N16R8 DevKit (NA720)
+#   BMP280 + OLED: SDA = GPIO8, SCL = GPIO9 · AM2302 adat: GPIO4 · hangjelző: GPIO5
+#   Állapot-LED: a lapon lévő RGB LED (GPIO48), pirosan világít, ha romlik az idő
+# Kerülendő lábak: 35–37 (oktális PSRAM), 19/20 (USB), 0/3/45/46 (strapping)
+substitutions:
+  ssl: "true"
+  sda: GPIO8
+  scl: GPIO9
+  dht_lab: GPIO4
+  hang_lab: GPIO5
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+improv_serial:
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: rgb_led
+    pin: GPIO48
+    num_leds: 1
+    rgb_order: GRB
+    chipset: WS2812
+    internal: true
+
+# A közös rész kapcsolóként kezeli az állapot-LED-et: itt a beépített RGB LED-et kapcsolja
+switch:
+  - platform: template
+    id: allapot_led
+    name: "Állapot-LED"
+    entity_category: config
+    optimistic: true
+    turn_on_action:
+      - light.turn_on:
+          id: rgb_led
+          red: 100%
+          green: 0%
+          blue: 0%
+          brightness: 40%
+    turn_off_action:
+      - light.turn_off: rgb_led

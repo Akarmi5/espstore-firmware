@@ -1,0 +1,21 @@
+# ESPSTORE Kezdőcsomag – ESP32-C3 SuperMini (AK012)
+#   I2C: SDA = GPIO6, SCL = GPIO7 · DS18B20 adat: GPIO3
+# Kerülendő lábak: 2/8/9 (strapping), 18/19 (USB)
+substitutions:
+  ssl: "true"
+  sda: GPIO6
+  scl: GPIO7
+  onewire_lab: GPIO3
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+wifi:
+  output_power: 8.5dB     # C3 SuperMini: teljes adóteljesítménnyel gyakran lecsatlakozik
+
+improv_serial:

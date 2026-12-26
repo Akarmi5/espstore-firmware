@@ -1,0 +1,32 @@
+# ESPSTORE Hello Itt Vagyok! – ESP32-S3 N16R8 DevKit (NA720)
+#   Radar TX → GPIO18, radar RX ← GPIO17 (hardveres UART1) · LED-szalag DIN: GPIO16
+# Kerülendő lábak: 35–37 (oktális PSRAM), 19/20 (USB), 0/3/45/46 (strapping)
+substitutions:
+  ssl: "true"
+  radar_rx: GPIO18
+  radar_tx: GPIO17
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+
+improv_serial:
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: pultfeny_led
+    pin: GPIO16
+    chipset: ws2812
+    rgb_order: GRB

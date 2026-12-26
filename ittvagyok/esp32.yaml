@@ -1,0 +1,25 @@
+# ESPSTORE Hello Itt Vagyok! – ESP32 DevKit (ESP-WROOM-32, 30 tűs, NA709)
+#   Radar TX → GPIO16, radar RX ← GPIO17 (hardveres UART2) · LED-szalag DIN: GPIO18
+substitutions:
+  ssl: "true"
+  radar_rx: GPIO16
+  radar_tx: GPIO17
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+improv_serial:
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: pultfeny_led
+    pin: GPIO18
+    chipset: ws2812
+    rgb_order: GRB

@@ -1,0 +1,33 @@
+# ESPSTORE Hello Itt Vagyok! – NodeMCU v3 ESP8266 (CH340, NA226) – KOMPROMISSZUMOS VÁLTOZAT
+#   Radar TX → GPIO13 (D7), radar RX ← GPIO15 (D8): a hardveres UART0 áthelyezve (swap), mert a 256000 baud
+#   szoftveres soros porttal nem megbízható · LED-szalag DIN: GPIO2 (D4, UART1-es meghajtás)
+# Buktatók:
+#   - A D8-nak induláskor alacsonyan kell lennie: ha a radar RX-e felhúzza, a lap nem indul el
+#     (ilyenkor a radar RX-ét induláskor le kell választani, vagy a D8 és a radar közé 1 kΩ kell – élesben kipróbálandó).
+#   - Mindkét hardveres UART foglalt, ezért nincs soros napló, és böngészős Wi-Fi-beállítás (Improv) sincs:
+#     a Wi-Fi-t a saját hozzáférési ponton kell megadni.
+#   - USB-s feltöltéskor a radart húzd ki (a D7/D8 a CH340-re nem hat, de a feltöltés így biztos).
+substitutions:
+  ssl: "false"
+  radar_rx: GPIO13
+  radar_tx: GPIO15
+
+packages:
+  kit: !include kozos.yaml
+
+esp8266:
+  board: nodemcuv2
+
+# Az UART0 a radaré, az UART1 a LED-szalagé: a soros napló ki van kapcsolva
+logger:
+  baud_rate: 0
+
+light:
+  - platform: neopixelbus
+    id: pultfeny_led
+    pin: GPIO2
+    type: GRB
+    variant: WS2812
+    method:
+      type: esp8266_uart
+      bus: 1

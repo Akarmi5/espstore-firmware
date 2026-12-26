@@ -1,0 +1,16 @@
+# ESPSTORE Helló Idő! – ESP32 DevKit (ESP-WROOM-32, 30 tűs, NA709)
+#   I2C: SDA = GPIO21, SCL = GPIO22
+substitutions:
+  ssl: "true"
+  sda: GPIO21
+  scl: GPIO22
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+improv_serial:

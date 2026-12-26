@@ -1,0 +1,218 @@
+# ESPSTORE Helló Ház – Jarvis, a helyi magyar hangasszisztens (6. füzet), gyári firmware
+# CSAK ESP32-S3 N16R8 (NA720): a helyi ébresztőszó és a hangasszisztens PSRAM-ot és két I2S buszt kér,
+# ezért C3-ra, ESP8266-ra és a PSRAM nélküli WROOM-32-re nincs változat.
+#   INMP441 mikrofon: WS GPIO4, SCK GPIO5, SD GPIO6, L/R → GND, VDD → 3V3
+#   MAX98357A erősítő: LRC GPIO1, BCLK GPIO2, DIN GPIO3, VIN → 5V, SD szabadon
+#   Állapot-LED: a lapon lévő RGB LED (GPIO48)
+# A Home Assistant oldal (Whisper + Piper, magyar futószalag) a 6. füzetben van; a lap e nélkül csak online lesz.
+# Forrás: github.com/Akarmi5/espstore-firmware · https://akarmi5.github.io/espstore-firmware/hellohaz/manifest.json
+
+substitutions:
+  name: espstore-jarvis
+  friendly_name: "ESPSTORE Jarvis"
+  kit: hellohaz
+  verzio: "1.0.0"
+  ap_ssid: "ESPSTORE Jarvis"
+  ssl: "true"
+
+packages:
+  alap: !include ../kozos/alap.yaml
+
+esphome:
+  min_version: 2024.6.0
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      CONFIG_SPIRAM_RODATA: "y"
+
+# Az N16R8 8 MB-os PSRAM-ja oktális – a GPIO35–37 ezért foglalt
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: DEBUG
+  logs:
+    sensor: WARN
+    wifi: INFO
+
+improv_serial:
+
+# ---------- Hang: két külön I2S busz ----------
+i2s_audio:
+  - id: i2s_hangszoro          # MAX98357A
+    i2s_lrclk_pin: GPIO1       # LRC
+    i2s_bclk_pin: GPIO2        # BCLK
+  - id: i2s_mikrofon           # INMP441
+    i2s_lrclk_pin: GPIO4       # WS
+    i2s_bclk_pin: GPIO5        # SCK
+
+microphone:
+  - platform: i2s_audio
+    id: mic_input
+    i2s_audio_id: i2s_mikrofon
+    i2s_din_pin: GPIO6         # SD
+    adc_type: external
+    pdm: false
+    channel: left              # mert az L/R láb a GND-n van
+    sample_rate: 16000
+
+speaker:
+  - platform: i2s_audio
+    id: hangszoro_output
+    i2s_audio_id: i2s_hangszoro
+    i2s_dout_pin: GPIO3        # DIN
+    dac_type: external
+    i2s_mode: primary
+    buffer_duration: 1000ms
+
+# Csengőhang az időzítőhöz
+rtttl:
+  id: csengo
+  speaker: hangszoro_output
+
+# ---------- Ébresztőszó (helyben, az ESP-n) ----------
+micro_wake_word:
+  models:
+    - model: hey_jarvis
+      probability_cutoff: 0.70   # téves ébredésnél: 0.85
+  on_wake_word_detected:
+    - if:
+        condition:
+          script.is_running: idozito_csorog
+        then:
+          # csörgés közben a „Hey Jarvis” csak elhallgattat
+          - script.stop: idozito_csorog
+          - rtttl.stop:
+          - light.turn_off: status_led
+          - micro_wake_word.start:
+        else:
+          - light.turn_on:       # kék: meghallotta
+              id: status_led
+              red: 0
+              green: 0
+              blue: 1.0
+              brightness: 100%
+          - voice_assistant.start:
+              wake_word: !lambda return wake_word;
+
+# ---------- Hangasszisztens ----------
+voice_assistant:
+  id: va
+  microphone: mic_input
+  speaker: hangszoro_output
+  noise_suppression_level: 2
+  auto_gain: 15dBFS
+  volume_multiplier: 1.1
+
+  on_client_connected:
+    - micro_wake_word.start:
+  on_client_disconnected:
+    - voice_assistant.stop:
+    - micro_wake_word.stop:
+
+  on_listening:                # zöld: figyel
+    - light.turn_on:
+        id: status_led
+        red: 0
+        green: 1.0
+        blue: 0
+        brightness: 100%
+
+  on_tts_start:                # narancs: beszél
+    - light.turn_on:
+        id: status_led
+        red: 1.0
+        green: 0.5
+        blue: 0
+        brightness: 100%
+    - micro_wake_word.stop:    # ne ébressze fel saját magát
+
+  on_end:
+    - delay: 500ms
+    - light.turn_off: status_led
+    - micro_wake_word.start:
+
+  on_error:                    # piros: hiba
+    - light.turn_on:
+        id: status_led
+        red: 1.0
+        green: 0
+        blue: 0
+        brightness: 100%
+    - delay: 2s
+    - light.turn_off: status_led
+    - micro_wake_word.start:
+
+  on_timer_finished:
+    - micro_wake_word.start:   # hogy hívószóval leállítható legyen
+    - script.execute: idozito_csorog
+
+# Lejárt időzítő: max. 10 csörgés, lilán villogva
+script:
+  - id: idozito_csorog
+    mode: restart
+    then:
+      - repeat:
+          count: 10
+          then:
+            - light.turn_on:
+                id: status_led
+                red: 1.0
+                green: 0
+                blue: 1.0
+                brightness: 100%
+            - rtttl.play: "idozito:d=8,o=6,b=180:c,e,g,c7,p,c,e,g,c7"
+            - wait_until:
+                not:
+                  rtttl.is_playing:
+            - light.turn_off: status_led
+            - delay: 1s
+
+# ---------- Beépített RGB LED ----------
+light:
+  - platform: esp32_rmt_led_strip
+    id: status_led
+    name: "Jarvis LED"
+    pin: GPIO48
+    num_leds: 1
+    rgb_order: GRB
+    chipset: WS2812
+
+# ---------- Home Assistantból ----------
+button:
+  - platform: template
+    name: "Időzítő leállítása"
+    icon: mdi:alarm-off
+    on_press:
+      - script.stop: idozito_csorog
+      - rtttl.stop:
+      - light.turn_off: status_led
+  - platform: restart
+    name: "Újraindítás"
+    entity_category: config
+
+binary_sensor:
+  - platform: status
+    name: "Jarvis Online"
+
+sensor:
+  - platform: wifi_signal
+    name: "Jarvis WiFi Jel"
+    update_interval: 60s
+  - platform: uptime
+    name: "Jarvis Uptime"
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "Jarvis IP"

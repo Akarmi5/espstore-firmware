@@ -9,6 +9,8 @@ name: Firmware
 on:
   push:
     branches: [main]
+  # PR-en csak fordítási próba (kiadás csak a main-ről megy)
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,48 +19,67 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # Minden kit minden lapváltozata külön fordul; a kiadáskor kitenként egy manifest készül belőlük,
+  # benne az összes lap (chipFamily szerint választ a telepítő, a Laptesztelő és a lapok frissítés-figyelése is).
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        kit: [viharjelzo]
+        include:
+          - { kit: viharjelzo, lap: esp32 }
+          - { kit: viharjelzo, lap: esp32s3 }
+          - { kit: viharjelzo, lap: esp32c3 }
+          - { kit: viharjelzo, lap: esp8266 }
+          - { kit: ittvagyok, lap: esp32 }
+          - { kit: ittvagyok, lap: esp32s3 }
+          - { kit: ittvagyok, lap: esp32c3 }
+          - { kit: ittvagyok, lap: esp8266 }
+          - { kit: kezdo, lap: esp32 }
+          - { kit: kezdo, lap: esp32s3 }
+          - { kit: kezdo, lap: esp32c3 }
+          - { kit: kezdo, lap: esp8266 }
+          - { kit: helloido, lap: esp32 }
+          - { kit: helloido, lap: esp32s3 }
+          - { kit: helloido, lap: esp32c3 }
+          - { kit: helloido, lap: esp8266 }
+          # Helló Ház: csak S3 (PSRAM + két I2S busz kell hozzá)
+          - { kit: hellohaz, lap: esp32s3 }
     steps:
       - uses: actions/checkout@v4
+
+      - name: Kiadási megjegyzés
+        id: info
+        run: echo "valtozas=$(jq -r --arg k '${{ matrix.kit }}' '.[$k].valtozas' kitek.json)" >> "$GITHUB_OUTPUT"
 
       - name: ESPHome fordítás
         id: build
         uses: esphome/build-action@v7.0.0
         with:
-          yaml-file: ${{ matrix.kit }}/${{ matrix.kit }}.yaml
+          yaml-file: ${{ matrix.kit }}/${{ matrix.lap }}.yaml
           complete-manifest: true
-          # Idézőjelben: a szövegben lévő „: ” egyébként YAML-hiba
-          release-summary: "${{ matrix.kit == 'viharjelzo' && 'ESPSTORE Viharjelző – 1.2.1: próbakiadás, a működés nem változott' || '' }}"
+          release-summary: ${{ steps.info.outputs.valtozas }}
 
       - name: Kimenet összerakása és ellenőrzése
         run: |
           set -e
-          ki="ki/${{ matrix.kit }}"
+          ki="ki/${{ matrix.kit }}/${{ matrix.lap }}"
           mkdir -p "$ki"
           cp -r "${{ steps.build.outputs.name }}"/* "$ki/"
           m="$ki/manifest.json"
           # A frissítés-entitás az ota.path és ota.md5 mezőket várja
-          jq -e '.builds[0].ota.path and .builds[0].ota.md5' "$m" > /dev/null || { echo "HIBA: nincs OTA-rész"; exit 1; }
+          jq -e '.builds[0].ota.path and .builds[0].ota.md5 and .builds[0].chipFamily' "$m" > /dev/null || { echo "HIBA: hiányos manifest"; exit 1; }
           test -f "$ki/$(jq -r '.builds[0].ota.path' "$m")" || { echo "HIBA: nincs OTA .bin"; exit 1; }
-          # Szép név a telepítő menüjében, és a teljes törlés választható legyen (szűz lapnál felesleges)
-          name="${{ matrix.kit == 'viharjelzo' && 'ESPSTORE Viharjelző' || matrix.kit }}"
-          jq --arg n "$name" '.name = $n | .new_install_prompt_erase = true' "$m" > ki/m.json && mv ki/m.json "$m"
-          # Verzió a .bin címében: minden kiadás új URL, régi gyorsítótárazott példány nem jöhet vissza
-          jq '.version as $v | .builds |= map(.parts |= map(.path += "?v=" + $v) | .ota.path += "?v=" + $v)' "$m" > ki/m.json && mv ki/m.json "$m"
           ls -la "$ki"
           cat "$m"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kit-${{ matrix.kit }}
+          name: fw-${{ matrix.kit }}-${{ matrix.lap }}
           path: ki/
 
   # Laptesztelő firmware (bolti készlet bevizsgálása): Arduino, négy lapra.
@@ -145,7 +166,7 @@ jobs:
 
   deploy:
     needs: [build, labteszt]
-    # Ágon kézzel indítva (workflow_dispatch) csak fordítási próba, kiadás nincs
+    # PR-en és ágon kézzel indítva csak fordítási próba, kiadás nincs
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
@@ -157,9 +178,14 @@ jobs:
       - name: Kitek összegyűjtése
         uses: actions/download-artifact@v4
         with:
-          pattern: kit-*
+          pattern: "*-*"
           merge-multiple: true
           path: site/
+
+      # Kitenként egy közös manifest: <kit>/manifest.json, a lapok fájljai a <kit>/<lap>/ mappában.
+      # A régi Viharjelző-lapok is ezt a címet figyelik, és a saját chipjükhöz tartozó buildet választják.
+      - name: Közös manifestek
+        run: python3 .github/manifest_osszerak.py site kitek.json
 
       - name: Nyitóoldal
         run: cp index.html site/index.html
