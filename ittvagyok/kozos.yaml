@@ -1,0 +1,127 @@
+# ESPSTORE Hello Itt Vagyok! – jelenlétérzékelős pultfény, közös rész
+# HLK-LD2410C radar (UART, 256000 baud) + WS2812B LED-szalag (5 V). A 4. füzet kódja, gyári firmware-nek átalakítva.
+# A lapfüggő fájl (esp32.yaml, esp32s3.yaml, esp32c3.yaml, esp8266.yaml) adja meg:
+#   radar_rx (ide jön a radar TX-e), radar_tx (ez megy a radar RX-ére), a naplót (logger),
+#   és a LED-szalag platformját és lábát (light, id: pultfeny_led – a többi beállítás itt van).
+# Forrás: github.com/Akarmi5/espstore-firmware · https://akarmi5.github.io/espstore-firmware/ittvagyok/manifest.json
+
+substitutions:
+  name: espstore-pultfeny
+  friendly_name: "ESPSTORE Pultfény"
+  kit: ittvagyok
+  verzio: "1.0.0"
+  ap_ssid: "ESPSTORE Pultfeny"
+  # A szalag LED-jeinek száma. A csomag szalag nélkül megy, ezért a leggyakoribb 1 m-es, 60 LED/m-es
+  # szalagra állítjuk; a vevő a „LED-ek száma” helyett a szalagot vágja, vagy az ESPHome-ban átírja.
+  led_szam: "60"
+
+packages:
+  alap: !include ../kozos/alap.yaml
+
+# ---------- Radar (LD2410C) ----------
+uart:
+  id: radar_uart
+  rx_pin: ${radar_rx}
+  tx_pin: ${radar_tx}
+  baud_rate: 256000
+  parity: NONE
+  stop_bits: 1
+
+ld2410:
+  uart_id: radar_uart
+
+binary_sensor:
+  - platform: ld2410
+    has_target:
+      id: jelenlet
+      name: "Jelenlét"
+      on_press:
+        - if:
+            condition:
+              lambda: |-
+                // csak ha be van kapcsolva az automatika, és sötét van
+                // (ha nincs fénymérés, mert ki van kapcsolva a mérnöki mód, akkor is felkapcsol)
+                if (!id(automatika).state) return false;
+                float f = id(radar_feny).state;
+                return isnan(f) || f < id(fenyhatar).state;
+            then:
+              - light.turn_on:
+                  id: pultfeny_led
+                  brightness: 60%
+                  red: 100%
+                  green: 75%
+                  blue: 45%       # melegfehér
+                  effect: "Középről kifelé"
+      on_release:
+        - if:
+            condition:
+              switch.is_on: automatika
+            then:
+              - light.turn_off:
+                  id: pultfeny_led
+                  transition_length: 3s
+    has_moving_target:
+      name: "Mozgó célpont"
+    has_still_target:
+      name: "Álló célpont"
+
+sensor:
+  - platform: ld2410
+    light:
+      id: radar_feny
+      name: "Fényszint (radar)"
+    detection_distance:
+      name: "Célpont távolsága"
+  - platform: wifi_signal
+    name: "Wi-Fi jelerősség"
+    update_interval: 120s
+    entity_category: diagnostic
+
+switch:
+  - platform: ld2410
+    engineering_mode:
+      name: "Radar mérnöki mód"   # e nélkül nincs fénymérés!
+  - platform: template
+    id: automatika
+    name: "Automatika"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+number:
+  - platform: ld2410
+    timeout:
+      name: "Lekapcsolási késleltetés"
+    max_move_distance_gate:
+      name: "Mozgás: legtávolabbi kapu"
+    max_still_distance_gate:
+      name: "Állás: legtávolabbi kapu"
+    g0:
+      move_threshold: { name: "G0 mozgás küszöb" }
+      still_threshold: { name: "G0 állás küszöb" }
+    g1:
+      move_threshold: { name: "G1 mozgás küszöb" }
+      still_threshold: { name: "G1 állás küszöb" }
+    g2:
+      move_threshold: { name: "G2 mozgás küszöb" }
+      still_threshold: { name: "G2 állás küszöb" }
+  - platform: template
+    id: fenyhatar
+    name: "Fényhatár"           # ez alatt számít sötétnek
+    optimistic: true
+    restore_value: true
+    initial_value: 5
+    min_value: 0
+    max_value: 255
+    step: 1
+
+button:
+  - platform: ld2410
+    restart:
+      name: "Radar újraindítása"
+  - platform: restart
+    name: "Újraindítás"
+    entity_category: config
+
+# ---------- LED-szalag (WS2812B) ----------
+# A light: a lapfüggő fájlban van (az ESP32-család RMT-vel, az ESP8266 UART-tal hajtja), az effektek közösek:
+# effects: !include effektek.yaml

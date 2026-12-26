@@ -1,0 +1,24 @@
+# Hello Itt Vagyok! – a pultfény effektjei (mind a négy lapváltozat ezt húzza be)
+- addressable_lambda:
+    name: "Középről kifelé"
+    update_interval: 20ms
+    lambda: |-
+      // a fény a szalag közepéről nyílik ki a két vége felé
+      static int lepes = 0;
+      if (initial_run) {
+        lepes = 0;
+        it.all() = Color::BLACK;
+      }
+      const int n = it.size();
+      const int kozep = n / 2;
+      if (lepes <= kozep) {
+        if (kozep - lepes >= 0) it[kozep - lepes] = current_color;
+        if (kozep + lepes < n) it[kozep + lepes] = current_color;
+        lepes++;
+      }
+- addressable_color_wipe:
+    name: "Balról jobbra"
+- addressable_scan:
+    name: "Futófény"
+- addressable_rainbow:
+    name: "Szivárvány"

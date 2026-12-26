@@ -1,0 +1,48 @@
+# ESPSTORE kitek közös alapja – minden kit minden lapváltozata ezt húzza be (packages).
+# A behúzó fájl substitutions-ében kötelező: name, friendly_name, kit, verzio, ap_ssid, ssl
+#   kit:   a mappa neve a GitHub Pages-en (ebből lesz a frissítés-figyelés címe)
+#   ssl:   "true" ESP32-családon; ESP8266-on "false" (ott a tanúsítvány-ellenőrzés nem támogatott)
+# Wi-Fi-jelszó NINCS benne: első indításkor a böngésző (Improv) vagy a saját hozzáférési pont kéri be.
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  # Több darab ugyanazzal a firmware-rel: a név végére a MAC utolsó 3 bájtja kerül
+  name_add_mac_suffix: true
+  project:
+    name: espstore.${kit}
+    version: "${verzio}"
+
+# Home Assistant-kapcsolat. Titkosítási kulcs nincs beleégetve (ugyanaz lenne minden vevőnél);
+# az ESPHome Builderben átvéve (adopt) saját kulcsot kap.
+api:
+
+ota:
+  - platform: esphome
+  # A HA-ból indítható frissítés ezen keresztül tölti le az új firmware-t
+  - platform: http_request
+
+http_request:
+  verify_ssl: ${ssl}
+
+# Frissítés-értesítés: 6 óránként megnézi a kit manifestjét. A manifestben mind a négy lap
+# változata benne van, a lap a saját chipjéhez tartozót választja ki (chipFamily).
+# FONTOS: a meglévő entitások nevét frissítéskor ne változtasd, mert a vevők automatizmusai eltörnek!
+update:
+  - platform: http_request
+    id: firmware_frissites
+    name: "Firmware"
+    source: https://akarmi5.github.io/espstore-firmware/${kit}/manifest.json
+    update_interval: 6h
+
+wifi:
+  # Nincs előre megadott hálózat: első indításkor Improv (USB) vagy ez a hozzáférési pont
+  ap:
+    ssid: "${ap_ssid}"
+  # Az induláskori frissítés-ellenőrzés még a Wi-Fi előtt fut (és kihagyja), ezért csatlakozás után
+  # fél perccel még egyszer megnézzük, van-e új verzió
+  on_connect:
+    - delay: 30s
+    - component.update: firmware_frissites
+
+captive_portal:

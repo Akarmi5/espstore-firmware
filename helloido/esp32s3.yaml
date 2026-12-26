@@ -1,0 +1,23 @@
+# ESPSTORE Helló Idő! – ESP32-S3 N16R8 DevKit (NA720)
+#   I2C: SDA = GPIO8, SCL = GPIO9
+# Kerülendő lábak: 35–37 (oktális PSRAM), 19/20 (USB), 0/3/45/46 (strapping)
+substitutions:
+  ssl: "true"
+  sda: GPIO8
+  scl: GPIO9
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+improv_serial:

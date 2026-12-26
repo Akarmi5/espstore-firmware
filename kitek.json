@@ -1,0 +1,7 @@
+{
+  "viharjelzo": {"nev": "ESPSTORE Viharjelző", "valtozas": "1.3.0: mind a négy bolti lapra (ESP32, ESP32-S3, ESP32-C3, ESP8266); a működés nem változott"},
+  "ittvagyok":  {"nev": "ESPSTORE Hello Itt Vagyok! (pultfény)", "valtozas": "1.0.0: első gyári kiadás"},
+  "kezdo":      {"nev": "ESPSTORE Kezdőcsomag (bemutató)", "valtozas": "1.0.0: első gyári kiadás"},
+  "helloido":   {"nev": "ESPSTORE Helló Idő!", "valtozas": "1.0.0: első gyári kiadás"},
+  "hellohaz":   {"nev": "ESPSTORE Helló Ház (Jarvis)", "valtozas": "1.0.0: első gyári kiadás"}
+}

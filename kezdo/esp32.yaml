@@ -1,0 +1,17 @@
+# ESPSTORE Kezdőcsomag – ESP32 DevKit (ESP-WROOM-32, 30 tűs, NA709)
+#   I2C: SDA = GPIO21, SCL = GPIO22 · DS18B20 adat: GPIO23
+substitutions:
+  ssl: "true"
+  sda: GPIO21
+  scl: GPIO22
+  onewire_lab: GPIO23
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+improv_serial:

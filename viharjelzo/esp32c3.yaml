@@ -1,0 +1,34 @@
+# ESPSTORE Viharjelző – ESP32-C3 SuperMini (AK012)
+#   BMP280 + OLED: SDA = GPIO6, SCL = GPIO7 · AM2302 adat: GPIO3 · hangjelző: GPIO10
+#   Állapot-LED: GPIO8 (a lapon lévő kék LED, fordított logika)
+# Kerülendő lábak: 2/8/9 (strapping – a 8-as csak a LED), 18/19 (USB)
+substitutions:
+  ssl: "true"
+  sda: GPIO6
+  scl: GPIO7
+  dht_lab: GPIO3
+  hang_lab: GPIO10
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+wifi:
+  # C3 SuperMini: teljes adóteljesítménnyel a kis panel gyakran lecsatlakozik
+  output_power: 8.5dB
+
+improv_serial:
+
+switch:
+  - platform: gpio
+    pin:
+      number: GPIO8
+      inverted: true
+      ignore_strapping_warning: true
+    id: allapot_led
+    name: "Állapot-LED"
+    entity_category: config

@@ -1,0 +1,22 @@
+# ESPSTORE Helló Idő! – ESP32-C3 SuperMini (AK012) – a csomag eredeti lapja
+#   I2C: SDA = GPIO8, SCL = GPIO9 – a Helló Idő 2–3. rész bekötése szerint, hogy egyezzen a cikkekkel.
+#   A 8/9 strapping láb: a modulok I2C-felhúzói magasan tartják, ez induláskor rendben van,
+#   de ha valaki a 9-est (BOOT) indításkor lehúzza, letöltő módba megy.
+substitutions:
+  ssl: "true"
+  sda: GPIO8
+  scl: GPIO9
+
+packages:
+  kit: !include kozos.yaml
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+wifi:
+  output_power: 8.5dB     # C3 SuperMini: teljes adóteljesítménnyel gyakran lecsatlakozik
+
+improv_serial:
+
