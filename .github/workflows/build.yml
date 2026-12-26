@@ -61,8 +61,92 @@ jobs:
           name: kit-${{ matrix.kit }}
           path: ki/
 
+  # Laptesztelő firmware (bolti készlet bevizsgálása): Arduino, négy lapra.
+  # Eredmény: https://akarmi5.github.io/espstore-firmware/labteszt/<cél>.bin + info.json
+  # Az espstore.hu admin „🔬 Laptesztelő” oldala tölti le és írja fel 0x0 címre (esptool-js).
+  labteszt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Magok telepítése (ESP32 3.x, ESP8266)
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls \
+            https://espressif.github.io/arduino-esp32/package_esp32_index.json \
+            https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32 esp8266:esp8266
+          arduino-cli core list
+          pip install --quiet esptool
+
+      - name: Fordítás és egyfájlos képek
+        run: |
+          set -e
+          ki=ki/labteszt
+          mkdir -p "$ki"
+          verzio=$(grep -oP '#define TESZT_VERZIO "\K[^"]+' labteszt/labteszt.ino)
+          boot_app0=$(find ~/.arduino15/packages/esp32 -name boot_app0.bin | head -1)
+          # név | FQBN | chip | bootloader címe
+          while IFS='|' read -r nev fqbn chip bl; do
+            echo "::group::$nev ($fqbn)"
+            arduino-cli compile --fqbn "$fqbn" --output-dir "out/$nev" labteszt < /dev/null
+            ls -la "out/$nev"
+            if [ "$chip" = esp8266 ]; then
+              # ESP8266: az egy .bin már tartalmazza a bootloadert, 0x0-ra megy
+              cp "out/$nev/labteszt.ino.bin" "$ki/$nev.bin"
+            elif [ -f "out/$nev/labteszt.ino.merged.bin" ]; then
+              cp "out/$nev/labteszt.ino.merged.bin" "$ki/$nev.bin"
+            else
+              python -m esptool --chip "$chip" merge_bin -o "$ki/$nev.bin" \
+                "$bl" "out/$nev/labteszt.ino.bootloader.bin" \
+                0x8000 "out/$nev/labteszt.ino.partitions.bin" \
+                0xe000 "$boot_app0" \
+                0x10000 "out/$nev/labteszt.ino.bin" < /dev/null
+            fi
+            # A kép végi 0xFF kitöltés felesleges (törölt flash is FF): levágjuk, gyorsabb a felírás
+            python - "$ki/$nev.bin" <<'PY'
+          import sys
+          p = sys.argv[1]
+          d = open(p, 'rb').read()
+          v = d.rstrip(b'\xff')
+          v += b'\xff' * ((-len(v)) % 4096)
+          open(p, 'wb').write(v)
+          print(p, len(d), '->', len(v))
+          PY
+            echo "::endgroup::"
+          done <<'LISTA'
+          esp32|esp32:esp32:esp32|esp32|0x1000
+          esp32s3|esp32:esp32:esp32s3:FlashSize=16M,PSRAM=opi|esp32s3|0x0
+          esp32c3|esp32:esp32:esp32c3:CDCOnBoot=cdc|esp32c3|0x0
+          esp8266|esp8266:esp8266:nodemcuv2|esp8266|0x0
+          LISTA
+          # Leíró: verzió és ellenőrzőösszegek (az admin oldal ebből tudja, mit tölt le)
+          python - "$ki" "$verzio" <<'PY'
+          import sys, os, json, hashlib, datetime
+          ki, verzio = sys.argv[1], sys.argv[2]
+          fajlok = {}
+          for f in sorted(os.listdir(ki)):
+              if f.endswith('.bin'):
+                  d = open(os.path.join(ki, f), 'rb').read()
+                  fajlok[f[:-4]] = {'fajl': f, 'meret': len(d), 'sha256': hashlib.sha256(d).hexdigest()}
+          json.dump({'verzio': verzio, 'keszult': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'), 'fajlok': fajlok},
+                    open(os.path.join(ki, 'info.json'), 'w'), indent=2)
+          print(open(os.path.join(ki, 'info.json')).read())
+          PY
+          test $(ls "$ki"/*.bin | wc -l) -eq 4 || { echo "HIBA: nem készült el mind a 4 kép"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kit-labteszt
+          path: ki/
+
   deploy:
-    needs: build
+    needs: [build, labteszt]
+    # Ágon kézzel indítva (workflow_dispatch) csak fordítási próba, kiadás nincs
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
