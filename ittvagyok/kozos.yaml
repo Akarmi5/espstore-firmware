@@ -1,5 +1,5 @@
 # ESPSTORE Hello Itt Vagyok! – jelenlétérzékelős pultfény, közös rész
-# HLK-LD2410C radar (UART, 256000 baud) + WS2812B LED-szalag (5 V). A 4. füzet kódja, gyári firmware-nek átalakítva.
+# HLK-LD2410C radar (UART, 256000 baud) + WS2812B LED-szalag (5 V). A 4. füzet kódja, mintafirmware-nek átalakítva.
 # A lapfüggő fájl (esp32.yaml, esp32s3.yaml, esp32c3.yaml, esp8266.yaml) adja meg:
 #   radar_rx (ide jön a radar TX-e), radar_tx (ez megy a radar RX-ére), a naplót (logger),
 #   és a LED-szalag platformját és lábát (light, id: pultfeny_led – a többi beállítás itt van).

@@ -1,4 +1,4 @@
-# ESPSTORE Helló Ház – Jarvis, a helyi magyar hangasszisztens (6. füzet), gyári firmware
+# ESPSTORE Helló Ház – Jarvis, a helyi magyar hangasszisztens (6. füzet), mintafirmware
 # CSAK ESP32-S3 N16R8 (NA720): a helyi ébresztőszó és a hangasszisztens PSRAM-ot és két I2S buszt kér,
 # ezért C3-ra, ESP8266-ra és a PSRAM nélküli WROOM-32-re nincs változat.
 #   INMP441 mikrofon: WS GPIO4, SCK GPIO5, SD GPIO6, L/R → GND, VDD → 3V3
